@@ -242,7 +242,7 @@ function seed(){
     cur:'p1',
     cfg:{calcUrl:'',priceUrl:'',d1:''},
     projects:[
-      {id:'p1',name:'白云新城公有住房（示例）',sec:'装修一标段',stage:5,area:1200,dir:'D:\\造价\\白云新城\\图纸',need:NEED.slice(),rates:defRates()},
+      {id:'p1',name:'白云新城住宅项目',sec:'装修一标段',stage:5,area:1200,dir:'D:\\造价\\白云新城\\图纸',need:NEED.slice(),rates:defRates()},
       {id:'p2',name:'天河办公室改造（示例）',sec:'二标段',stage:3,area:800,dir:'',need:['平面布置','天花布置','配电系统'],rates:defRates()}
     ],
     scans:{p1:{folder:'图纸',at:h(20),demo:true,names:['图纸/装施-01 平面布置图 v2.dwg','图纸/装施-03 天花布置图 v3.dwg','图纸/装施-05 卫生间大样图.pdf','图纸/水电-02 配电系统图.dwg','图纸/说明.docx']}},
@@ -688,7 +688,7 @@ function demoManifest(){
   var F=function(p,d){return {path:p,name:p.split('/').pop(),mtime:t(d)}};
   var R=function(n,files){return {name:n,found:files.length>0,files:files}};
   return {schema:'zj-manifest/1',demo:true,generated_at:new Date().toISOString(),
-    project:{name:'白云新城公有住房（示例）',root:'D:\\造价\\白云新城'},
+    project:{name:'白云新城住宅项目',root:'D:\\造价\\白云新城'},
     categories:[
       {key:'drawings',label:'图纸',dir:'01图纸',exists:true,file_count:4,last_modified:t(2),files:[F('01图纸/装施-01 平面布置图 v2.dwg',5),F('01图纸/装施-03 天花布置图 v3.dwg',3),F('01图纸/装施-05 卫生间大样图.pdf',8),F('01图纸/水电-02 配电系统图.dwg',6)],
         required:[R('平面布置',['装施-01 平面布置图 v2.dwg']),R('天花布置',['装施-03 天花布置图 v3.dwg']),R('卫生间大样',['装施-05 卫生间大样图.pdf']),R('配电系统',['水电-02 配电系统图.dwg']),R('地面铺装',[]),R('水电点位',[])],missing:['地面铺装','水电点位']},

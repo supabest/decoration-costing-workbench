@@ -1,0 +1,56 @@
+{
+  "_说明": "项目文件夹的分类与必备资料规则。目录名、关键字、扩展名都可以直接改，不用改脚本。",
+  "ignore": ["~$*", ".DS_Store", "Thumbs.db", "desktop.ini", "manifest.json", "整理记录.csv", "confirmed.json"],
+  "categories": [
+    {
+      "key": "drawings", "label": "图纸", "dir": "01图纸", "aliases": ["图纸"],
+      "required": [
+        {"name": "平面布置", "keywords": ["平面布置"], "ext": [".dwg", ".dxf", ".pdf", ".ifc"]},
+        {"name": "天花布置", "keywords": ["天花"], "ext": [".dwg", ".dxf", ".pdf", ".ifc"]},
+        {"name": "地面铺装", "keywords": ["地面铺装", "铺装"], "ext": [".dwg", ".dxf", ".pdf", ".ifc"]},
+        {"name": "卫生间大样", "keywords": ["卫生间"], "ext": [".dwg", ".dxf", ".pdf", ".ifc"]},
+        {"name": "配电系统", "keywords": ["配电"], "ext": [".dwg", ".dxf", ".pdf", ".ifc"]},
+        {"name": "水电点位", "keywords": ["点位"], "ext": [".dwg", ".dxf", ".pdf", ".ifc"]}
+      ]
+    },
+    {
+      "key": "cost", "label": "成本分析", "dir": "02成本分析", "aliases": ["成本", "套价"],
+      "required": [
+        {"name": "工程量清单", "keywords": ["清单"], "ext": [".xlsx", ".xls", ".xlsm", ".csv"]},
+        {"name": "套价结果", "keywords": ["套价", "成本"], "ext": [".xlsx", ".xls", ".xlsm", ".csv"]}
+      ]
+    },
+    {
+      "key": "quote", "label": "报价", "dir": "03报价", "aliases": ["报价", "投标"],
+      "required": [
+        {"name": "报价书", "keywords": ["报价"], "ext": [".pdf", ".xlsx", ".xls", ".docx", ".doc"]}
+      ]
+    },
+    {
+      "key": "materials", "label": "材料价格", "dir": "04材料价格", "aliases": ["材料价", "询价"],
+      "required": [
+        {"name": "询价单", "keywords": ["询价"], "ext": [".xlsx", ".xls", ".pdf", ".docx", ".jpg", ".jpeg", ".png"]}
+      ]
+    },
+    {
+      "key": "visa", "label": "变更签证", "dir": "05变更签证", "aliases": ["签证", "变更"],
+      "per_visa": true,
+      "visa_pattern": "QZ-\\d{3}",
+      "required": [
+        {"name": "签证单", "by_naming": true, "keywords": ["签证单", "变更通知", "签证"], "ext": [".pdf", ".docx", ".doc", ".jpg", ".jpeg", ".png"]},
+        {"name": "变更图纸", "keywords": ["变更图", "图"], "ext": [".dwg", ".dxf", ".pdf"]},
+        {"name": "现场照片", "keywords": [], "ext": [".jpg", ".jpeg", ".png", ".heic"]},
+        {"name": "计量表", "keywords": ["计量", "算量"], "ext": [".xlsx", ".xls", ".xlsm", ".csv"]}
+      ]
+    }
+  ],
+  "classify": [
+    {"to": "05变更签证", "keywords": ["签证", "变更", "QZ-"]},
+    {"to": "04材料价格", "keywords": ["询价", "材料价"]},
+    {"to": "03报价", "keywords": ["报价", "投标"]},
+    {"to": "02成本分析", "keywords": ["清单", "套价", "成本"]},
+    {"to": "01图纸", "ext": [".dwg", ".dxf", ".ifc", ".rvt"]}
+  ],
+  "naming_pattern": "^(?P<seq>\\d{2})-(?P<code>[A-Z]+-\\d{3})-(?P<title>.+)-(?P<date>\\d{8})$",
+  "naming_note": "序号+编号+简要内容+日期，例如 03-QZ-003-阳台防水增补-20261219。只对变更签证目录里的文件做命名提示。"
+}

@@ -1,0 +1,6 @@
+scan_project.py
+rules.json
+README.md
+docs/
+wrangler.jsonc
+.assetsignore

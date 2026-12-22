@@ -4,3 +4,6 @@ README.md
 docs/
 wrangler.jsonc
 .assetsignore
+schema.sql
+src/
+.git/

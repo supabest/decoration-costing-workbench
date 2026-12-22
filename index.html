@@ -241,7 +241,8 @@ function seed(){
   var h=function(n){return new Date(Date.now()-n*3600e3).toISOString()};
   return {
     cur:'p1',
-    cfg:{calcUrl:'',priceUrl:'',d1:''},
+    _rev:0,
+    cfg:{calcUrl:'',priceUrl:'',d1:'',syncCode:''},
     projects:[
       {id:'p1',name:'白云新城住宅项目',sec:'装修一标段',stage:5,area:1200,dir:'D:\\造价\\白云新城\\图纸',need:NEED.slice(),rates:defRates()},
       {id:'p2',name:'天河办公室改造（示例）',sec:'二标段',stage:3,area:800,dir:'',need:['平面布置','天花布置','配电系统'],rates:defRates()}
@@ -304,12 +305,78 @@ function seed(){
   };
 }
 function load(){
-  try{var r=localStorage.getItem(KEY);if(r){var o=JSON.parse(r);if(o&&Array.isArray(o.items)&&o.projects&&o.cfg){o.manifests=o.manifests||{};return o}}}catch(e){}
+  try{var r=localStorage.getItem(KEY);if(r){var o=JSON.parse(r);if(o&&Array.isArray(o.items)&&o.projects&&o.cfg){
+    o.manifests=o.manifests||{};o.cfg.syncCode=o.cfg.syncCode||'';o._rev=o._rev||0;return o
+  }}}catch(e){}
   return seed();
 }
 var S=load(), D={}, tab=(location.hash||'#today').slice(1), armed=false, flash='', scrollTo_=null, copied='';
 if(!TABS.some(function(t){return t[0]===tab}))tab='today';
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+
+/* ---- 云同步（Cloudflare D1）：本机 localStorage 立即写，云端防抖同步 ---- */
+var API='/api/state', PUSH_DELAY=800, pushTimer=null, syncStatus='未启用', remoteState=null, pulling=false;
+function syncLabel(){
+  if(syncStatus==='已同步')return '云端已同步';
+  if(syncStatus==='同步中')return '正在同步…';
+  if(syncStatus==='待同步')return '有改动待同步';
+  if(syncStatus==='冲突')return '云端有更新，需选择';
+  if(syncStatus==='同步失败')return '云端未连接（仅本机）';
+  if(syncStatus==='连接中')return '正在读取云端…';
+  if(syncStatus==='云端为空，正在上传')return '正在建立云端数据';
+  return '仅保存在本机';
+}
+function save(o){
+  try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
+  if(o&&o.localOnly)return;
+  if(S.cfg&&S.cfg.syncCode)schedulePush();
+}
+function schedulePush(){
+  clearTimeout(pushTimer);syncStatus='待同步';renderFoot();
+  pushTimer=setTimeout(push,PUSH_DELAY);
+}
+function push(){
+  var code=S.cfg&&S.cfg.syncCode;
+  if(!code||pulling)return;
+  syncStatus='同步中';renderFoot();
+  var payload=JSON.stringify({data:S,baseRev:Number(S._rev)||0});
+  fetch(API+'?code='+encodeURIComponent(code),{method:'PUT',headers:{'Content-Type':'application/json'},body:payload})
+    .then(function(r){return r.json().catch(function(){return {}}).then(function(j){return {r:r,j:j}})})
+    .then(function(o){
+      if(o.r.status===409){syncStatus='冲突';remoteState=o.j;renderFoot();return}
+      if(!o.r.ok||!o.j||!o.j.updated_at){syncStatus='同步失败';renderFoot();return}
+      S._rev=o.j.updated_at;save({localOnly:true});
+      syncStatus='已同步';renderFoot();
+    })
+    .catch(function(){syncStatus='同步失败';renderFoot()});
+}
+function pull(){
+  var code=S.cfg&&S.cfg.syncCode;
+  if(!code){syncStatus='未启用';renderFoot();return}
+  pulling=true;syncStatus='连接中';renderFoot();
+  fetch(API+'?code='+encodeURIComponent(code),{method:'GET'})
+    .then(function(r){return r.json().catch(function(){return {}}).then(function(j){return {r:r,j:j}})})
+    .then(function(o){
+      pulling=false;
+      if(o.r.status===404){S._rev=0;syncStatus='云端为空，正在上传';renderFoot();push();return}
+      if(!o.r.ok||!o.j||!o.j.data){syncStatus='同步失败';renderFoot();return}
+      var rev=Number(o.j.updated_at)||0;
+      if(rev>(Number(S._rev)||0)){
+        var code2=S.cfg.syncCode;
+        S=o.j.data;S.cfg=S.cfg||{};S.cfg.syncCode=code2;S._rev=rev;
+        save({localOnly:true});syncStatus='已同步';render();
+      }else{syncStatus='已同步';renderFoot()}
+    })
+    .catch(function(){pulling=false;syncStatus='同步失败';renderFoot()});
+}
+function renderFoot(){
+  var el=document.getElementById('foot');if(!el)return;
+  var tone=syncStatus==='已同步'?'var(--ok)':(syncStatus==='冲突'||syncStatus==='同步失败')?'var(--red)':'var(--ink2)';
+  var s='<span>示例数据仅作演示，数字不代表真实价格。'+(S.cfg&&S.cfg.syncCode?'云同步已开启。':'数据只保存在这个浏览器里。')+'</span>'+
+    '<span class="pill">云同步 <b style="color:'+tone+'">'+syncLabel()+'</b></span>';
+  if(syncStatus==='冲突')s+='<button class="btn sm" data-act="cloudAdopt">用云端</button><button class="btn sm" data-act="cloudOverwrite">覆盖云端</button>';
+  s+='<button class="btn sm" data-act="reset">'+(armed?'再点一次，清空并恢复示例':'恢复示例数据')+'</button>';
+  el.innerHTML=s;
+}
 function log(a,d){S.log.unshift({t:new Date().toISOString(),a:a,d:d});S.log=S.log.slice(0,300);save()}
 function uid(p){return p+Date.now().toString(36)+Math.random().toString(36).slice(2,5)}
 
@@ -459,9 +526,9 @@ function vProjects(){
     '</div></section>';
   }).join('')+'</div>'+
   '<section class="sheet"><header><h2>系统接入</h2><span class="sub">本页是总入口，算量和套价在各自的系统里完成</span></header><div class="body" style="display:grid;gap:10px">'+
-    [['calcUrl','图纸自动算量系统地址','https://…（算量仓库部署后的页面）'],['priceUrl','清单自动套价系统地址','https://…（套价仓库部署后的页面）'],['d1','基准价库（Cloudflare D1）','库名或 Worker 地址，仅作记录']].map(function(x){
+    [['calcUrl','图纸自动算量系统地址','https://…（算量仓库部署后的页面）'],['priceUrl','清单自动套价系统地址','https://…（套价仓库部署后的页面）'],['syncCode','云同步码（各设备填同一个）','例如 wb-8fk2p9qa，留空则只存本机'],['d1','基准价库（Cloudflare D1）','库名或 Worker 地址，仅作记录']].map(function(x){
       return '<div class="frm"><label class="sub" for="cfg-'+x[0]+'" style="width:11rem">'+x[1]+'</label><input class="grow" id="cfg-'+x[0]+'" data-cfg="'+x[0]+'" value="'+esc(c[x[0]])+'" placeholder="'+x[2]+'"></div>'}).join('')+
-    '<div class="note soft">跳转时会带上 project 和 name 参数，两个系统可以据此打开对应项目。网页不能直接连接 D1，基准价由套价系统读取。</div>'+
+    '<div class="note soft">跳转时会带上 project 和 name 参数，两个系统可以据此打开对应项目。云同步码是设备之间共享数据的钥匙，请填一个不容易猜到的值，并在手机和电脑上保持一致；留空则只用本机存储。只有打开部署后的网址才能云同步，本地双击打开 HTML 时不会同步。</div>'+
   '</div></section>'+
   '<section class="sheet"><header><h2>新建项目</h2></header><div class="body"><form class="frm" data-form="proj"><input class="grow" name="name" id="pn" placeholder="项目名称" required><input name="sec" id="ps" placeholder="标段（选填）"><input name="area" id="pa" type="number" min="0" step="any" placeholder="建筑面积 m²" style="width:9rem"><button class="btn pri" type="submit">新建</button></form></div></section>';
 }
@@ -582,7 +649,7 @@ function vInquiry(){
     return '<div class="cat">'+esc(c)+'</div><div class="cards two">'+ms.filter(function(m){return m.cat===c}).map(matCard).join('')+'</div>'}).join(''):'<section class="sheet"><div class="body"><p class="empty">当前项目还没有询价材料。</p></div></section>')+
   '<section class="sheet"><header><h2>新增询价材料</h2></header><div class="body"><form class="frm" data-form="mat"><select name="cat" id="mc" aria-label="材料分类">'+CATS.map(function(c){return '<option>'+c+'</option>'}).join('')+'</select><input class="grow" name="name" id="mn" placeholder="材料名称" required><input name="spec" id="ms" placeholder="规格" size="12"><input name="unit" id="mu" placeholder="单位" size="4" required>'+
    '<select name="item" id="mi" aria-label="对应清单项"><option value="">不关联清单项</option>'+it.map(function(i){return '<option value="'+i.id+'">'+esc(i.name)+'</option>'}).join('')+'</select><button class="btn pri" type="submit">加入</button></form></div></section>'+
-  '<section class="sheet"><header><h2>同步到材料价库（D1）</h2><button class="btn sm" data-act="copy">'+(copied==='sqlbox'?'已复制':'复制 SQL')+'</button></header><div class="body" style="display:grid;gap:8px"><div class="sub">网页不能直接写 D1。复制下面的语句，在终端用 <span class="mono">wrangler d1 execute</span> 执行。表结构按需要调整，和现有库保持一致。</div><textarea class="sql" id="sqlbox" readonly>'+esc(sql)+'</textarea></div></section>';
+  '<section class="sheet"><header><h2>材料价库建表参考（D1）</h2><button class="btn sm" data-act="copy">'+(copied==='sqlbox'?'已复制':'复制 SQL')+'</button></header><div class="body" style="display:grid;gap:8px"><div class="sub">工作台状态已通过「项目概况 → 云同步码」自动写入 D1，不需要手动执行。下面这段 SQL 只是给套价系统读取基准价时参考的建表语句，按需复制，在终端用 <span class="mono">wrangler d1 execute</span> 执行。</div><textarea class="sql" id="sqlbox" readonly>'+esc(sql)+'</textarea></div></section>';
 }
 
 function vVisa(){
@@ -791,7 +858,7 @@ function render(){
   var mn=document.getElementById('main');mn.dataset.m=tab;
   mn.innerHTML=VIEWS[tab]();
   flash='';
-  document.getElementById('foot').innerHTML='<span>示例数据仅作演示，数字不代表真实价格。数据只保存在这个浏览器里。</span><button class="btn sm" data-act="reset">'+(armed?'再点一次，清空并恢复示例':'恢复示例数据')+'</button>';
+  renderFoot();
   if(scrollTo_){var el=document.getElementById(scrollTo_);scrollTo_=null;if(el)el.scrollIntoView()}
 }
 
@@ -878,6 +945,18 @@ document.addEventListener('click',function(e){
     log('锁定报价',p.name+' · V'+ver+' · 报价合计 '+money(qq.total));
   }
   else if(act==='reviewed'){i=item(id);S.reviewed[id]=true;log('偏差复核',i.name+' · 偏差已复核，基准价未改动')}
+  else if(act==='cloudAdopt'){
+    if(syncStatus==='冲突'&&remoteState&&remoteState.data){
+      var code2=S.cfg.syncCode;
+      S=remoteState.data;S.cfg=S.cfg||{};S.cfg.syncCode=code2;S._rev=remoteState.updated_at;
+      remoteState=null;syncStatus='已同步';save({localOnly:true});render();
+    }
+  }
+  else if(act==='cloudOverwrite'){
+    if(syncStatus==='冲突'&&remoteState){
+      S._rev=remoteState.updated_at;remoteState=null;syncStatus='待同步';push();
+    }
+  }
   else if(act==='reset'){
     if(!armed){armed=true;render();return}
     S=seed();D={};armed=false;
@@ -893,11 +972,18 @@ document.addEventListener('input',function(e){
     var ok=parseFloat(d.price)>0&&(i.src==='合同'||String(d.basis).trim());
     var bt=document.getElementById('cf-'+id);if(bt)bt.disabled=!ok;
   }else if(el.dataset.note){S.notes[el.dataset.note]=el.value;save()}
-  else if(el.dataset.cfg){S.cfg[el.dataset.cfg]=el.value.trim();save()}
+  else if(el.dataset.cfg){
+    var ck=el.dataset.cfg;S.cfg[ck]=el.value.trim();
+    if(ck==='syncCode')save({localOnly:true});else save();
+  }
   else if(el.dataset.dir){projOf(el.dataset.dir).dir=el.value;save()}
 });
 document.addEventListener('change',function(e){
   var el=e.target,i,p;
+  if(el.dataset.cfg==='syncCode'){
+    S.cfg.syncCode=String(el.value||'').trim().replace(/[^A-Za-z0-9_-]/g,'').slice(0,64);
+    el.value=S.cfg.syncCode;save({localOnly:true});pull();return;
+  }
   if(el.id==='cur'){S.cur=el.value;save();render();return}
   if(el.id==='dirin'){
     var fs=Array.prototype.slice.call(el.files||[]);if(!fs.length)return;
@@ -966,5 +1052,6 @@ window.addEventListener('hashchange',function(){
   render();if(!scrollTo_)window.scrollTo(0,0);
 });
 render();
+if(S.cfg&&S.cfg.syncCode)pull();
 })();
 </script>

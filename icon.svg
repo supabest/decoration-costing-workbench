@@ -1,9 +1,23 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180">
-  <rect width="180" height="180" rx="36" fill="#3d6a9e"/>
-  <!-- 简洁直角三角尺：空心、圆润粗线，居中饱满 -->
-  <path d="M40 38 L40 140 L142 140 Z" fill="none" stroke="#ffffff" stroke-width="14" stroke-linejoin="round" stroke-linecap="round"/>
-  <!-- 底边三条短刻度 -->
-  <g stroke="#3d6a9e" stroke-width="5" stroke-linecap="round">
-    <path d="M72 140 V127 M91 140 V127 M110 140 V127"/>
-  </g>
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+  <stop offset="0" stop-color="#252c38"/><stop offset="1" stop-color="#10141c"/></linearGradient>
+<linearGradient id="top" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9be7ff"/><stop offset="1" stop-color="#45a6f0"/></linearGradient>
+<linearGradient id="lf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5aa0ea"/><stop offset="1" stop-color="#2f64b8"/></linearGradient>
+<linearGradient id="rt" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2e59a6"/><stop offset="1" stop-color="#18346b"/></linearGradient></defs>
+<rect width="180" height="180" rx="36" fill="url(#bg)"/>
+
+<!-- 柔和投影 -->
+<ellipse cx="90" cy="156" rx="52" ry="10" fill="#000" opacity="0.28"/>
+<!-- 右面 -->
+<polygon points="90,98 142,70 142,122 90,150" fill="url(#rt)"/>
+<!-- 左面 -->
+<polygon points="38,70 90,98 90,150 38,122" fill="url(#lf)"/>
+<!-- 顶面 -->
+<polygon points="90,42 142,70 90,98 38,70" fill="url(#top)"/>
+<!-- 顶面 2x2 网格 -->
+<path d="M64 56 L116 84 M116 56 L64 84" stroke="#ffffff" stroke-opacity="0.5" stroke-width="2.6" stroke-linecap="round"/>
+<!-- 左面刻度 -->
+<path d="M50 84 L62 91 M50 97 L62 104 M50 110 L62 117" stroke="#ffffff" stroke-opacity="0.45" stroke-width="2.6" stroke-linecap="round"/>
+<!-- 棱边高光 -->
+<path d="M90 42 L90 98 M38 70 L90 98 L142 70" fill="none" stroke="#ffffff" stroke-opacity="0.22" stroke-width="1.5"/>
 </svg>

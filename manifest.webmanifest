@@ -6,7 +6,6 @@
   "background_color": "#0e131b",
   "theme_color": "#3d6a9e",
   "icons": [
-    { "src": "assets/app-icon-20261224.png", "sizes": "180x180", "type": "image/png" },
-    { "src": "icon-180-v8.png", "sizes": "180x180", "type": "image/png" }
+    { "src": "assets/zj-workbench-icon.png", "sizes": "180x180", "type": "image/png" }
   ]
 }

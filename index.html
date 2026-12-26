@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="造价工作台">
 <meta name="theme-color" content="#3d6a9e">
-<meta name="claude:search" content="装修工程造价个人工作台，把图纸自动算量系统和清单自动套价系统串在一起。扫描本地图纸文件夹并提示缺图，跳转算量与套价，材料价按分类入库，签证按算式算量，按费率试算对外报价并锁定版本。图纸蓝图风格，带示例数据。">
+<meta name="claude:search" content="装修工程造价个人工作台，把图纸自动算量系统和清单自动套价系统串在一起。扫描本地图纸文件夹并提示缺图，跳转算量与套价，材料价按分类入库，签证按算式算量，工程款申请按申报产值、支付比例和扣款计算进度款，按费率试算对外报价并锁定版本。图纸蓝图风格，带示例数据。">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -211,7 +211,7 @@ details.add .frm{margin-top:10px}
       <div class="logo" aria-hidden="true">造</div>
       <div>
         <h1>装修工程造价工作台</h1>
-        <p class="lead">图纸算量、清单套价、材料价、签证和报价，从这一页进，在这一页收。</p>
+        <p class="lead">图纸算量、清单套价、材料价、签证、工程款申请和报价，从这一页进，在这一页收。</p>
       </div>
     </div>
     <div class="tb" id="tb"></div>
@@ -231,9 +231,9 @@ details.add .frm{margin-top:10px}
 'use strict';
 var KEY='zj-workbench-v2';
 var STAGES=['踏勘','清单','套价','投标','施工','签证','结算'];
-var TABS=[['today','今日任务'],['projects','项目概况'],['drawings','图纸与算量'],['pricing','成本分析'],['inquiry','询价与材料'],['visa','签证与变更'],['bid','投标与报价'],['review','每周复盘'],['files','项目文件']];
+var TABS=[['today','今日任务'],['projects','项目概况'],['drawings','图纸与算量'],['pricing','成本分析'],['inquiry','询价与材料'],['visa','签证与变更'],['payment','工程款申请'],['bid','投标与报价'],['review','每周复盘'],['files','项目文件']];
 var THRESH=0.08;
-var MOD={today:['记','blue'],projects:['项','blue'],drawings:['图','blue'],pricing:['算','blue'],inquiry:['价','blue'],visa:['签','blue'],bid:['投','blue'],review:['周','blue'],files:['文','blue']};
+var MOD={today:['记','blue'],projects:['项','blue'],drawings:['图','blue'],pricing:['算','blue'],inquiry:['价','blue'],visa:['签','blue'],payment:['款','blue'],bid:['投','blue'],review:['周','blue'],files:['文','blue']};
 var CATS=['电气','门窗','灯具','防水材料','墙地面材料','木作板材','油漆涂料','五金','其他'];
 var DEXT=['dwg','dxf','pdf','ifc','rvt','skp','png','jpg','jpeg'];
 function pad(n){return String(n).padStart(2,'0')}
@@ -300,6 +300,10 @@ function seed(){
       {id:'b2',pid:'p1',name:'白云新城增补工程 报价（示例）',deadline:addDays(11),steps:[{n:'清单复核',d:true},{n:'组价',d:false},{n:'材料询价',d:false},{n:'报价复核',d:false},{n:'盖章装订',d:false},{n:'递交',d:false}]}
     ],
     quotes:[],
+    payments:[
+      {id:'pay1',pid:'p1',no:1,code:'QK-001',title:'第1期进度款（主体封顶）',date:addDays(-18),status:'已付款',base:420000,ratio:0.8,deducts:[{name:'预付款扣回',amt:60000},{name:'质保金',amt:12600}],files:[{name:'工程款支付报审表-QK-001.pdf',kind:'请款单'}],note:'按合同节点，主体封顶后申报'},
+      {id:'pay2',pid:'p1',no:2,code:'QK-002',title:'第2期进度款（面层完成）',date:addDays(-2),status:'已提交',base:260000,ratio:0.8,deducts:[{name:'预付款扣回',amt:40000}],files:[{name:'工程量确认单-QK-002.pdf',kind:'工程量单'}],note:''}
+    ],
     manifests:{},
     tasks:[
       {id:'t1',text:'对照天花布置图 v3 核对清单差异',done:false},
@@ -319,7 +323,7 @@ function seed(){
 }
 function load(){
   try{var r=localStorage.getItem(KEY);if(r){var o=JSON.parse(r);if(o&&Array.isArray(o.items)&&o.projects&&o.cfg){
-    o.manifests=o.manifests||{};o.cfg.syncCode=o.cfg.syncCode||'';o._rev=o._rev||0;return o
+    o.manifests=o.manifests||{};o.cfg.syncCode=o.cfg.syncCode||'';o._rev=o._rev||0;o.payments=o.payments||[];return o
   }}}catch(e){}
   return seed();
 }
@@ -421,6 +425,10 @@ function quote(pid,r){
 }
 function directOf(pid){return S.items.filter(function(i){return i.pid===pid}).reduce(function(a,i){return a+amt(i)},0)}
 function visaAmount(v){return v.lines.reduce(function(a,l){var i=item(l.item);return a+(i&&i.price!=null?i.price*l.qty:0)},0)}
+function payDed(p){return (p.deducts||[]).reduce(function(a,d){return a+(Number(d.amt)||0)},0)}
+function payGross(p){return (Number(p.base)||0)*(p.ratio==null?0.8:p.ratio)}
+function payNet(p){return Math.max(0,payGross(p)-payDed(p))}
+var PAYST={'草拟':'warn','已提交':'blue','已审核':'violet','已付款':'ok'};
 function visaBlock(v){
   if(!v.lines.length)return '还没有签证行';
   for(var k=0;k<v.lines.length;k++){var i=item(v.lines[k].item);
@@ -472,6 +480,8 @@ function signals(){
   if(dis.length)out.push({s:70,tab:'drawings',hot:true,t:dis.length+' 张图纸版本晚于算量',sub:dis.map(function(d){return d.no}).join('、')+' 需要重新算量'});
   var vb=S.visas.filter(function(v){return v.pid===S.cur&&v.status==='草拟'&&visaBlock(v)}).length;
   if(vb)out.push({s:55,tab:'visa',hot:false,t:vb+' 份签证草稿卡在单价上',sub:'单价入账后才能提交签字'});
+  var pp=S.payments.filter(function(x){return x.pid===S.cur&&x.status==='已提交'}).length;
+  if(pp)out.push({s:58,tab:'payment',hot:false,t:pp+' 笔工程款申请待审核',sub:'已提交，等甲方审核或录入已付款'});
   if(pend)out.push({s:50,tab:'pricing',hot:false,t:pend+' 项单价等你确认入账',sub:'需要补依据的会标出来'});
   var fl=devList().filter(flagged).length;
   if(fl)out.push({s:40,tab:'review',hot:false,t:fl+' 项结算价偏离基准价超过 8%',sub:'只提示，不会自动改基准价'});
@@ -696,6 +706,58 @@ function vVisa(){
   }).join(''):'<section class="sheet"><div class="body"><p class="empty">当前项目还没有签证单。</p></div></section>');
 }
 
+function vPayment(){
+  var p=proj(), ps=S.payments.filter(function(x){return x.pid===S.cur}).sort(function(a,b){return b.no-a.no});
+  var nextNo=ps.reduce(function(a,x){return Math.max(a,x.no)},0)+1;
+  var applied=ps.reduce(function(a,x){return a+payNet(x)},0);
+  var paid=ps.filter(function(x){return x.status==='已付款'}).reduce(function(a,x){return a+payNet(x)},0);
+  var inWay=ps.filter(function(x){return x.status==='已提交'||x.status==='已审核'}).reduce(function(a,x){return a+payNet(x)},0);
+  var direct=directOf(S.cur), signed=S.visas.filter(function(v){return v.pid===S.cur&&v.status==='已签'}).reduce(function(a,v){return a+visaAmount(v)},0);
+  var gate=(direct?num(direct)+' 元':'—')+(signed?' + 已签签证 '+num(signed)+' 元':'');
+  return '<div class="strip">'+
+    '<div><div class="k">累计申请</div><div class="big">'+money(applied)+'</div></div>'+
+    '<div><div class="k">已付款</div><div class="big">'+money(paid)+'</div></div>'+
+    '<div><div class="k">在途待付</div><div class="big'+(inWay?' bad':'')+'">'+money(inWay)+'</div></div>'+
+    '<div><div class="k">申请单数</div><div class="big">'+ps.length+'</div></div></div>'+
+  (flash?'<div class="flash">'+esc(flash)+'</div>':'')+
+  '<section class="sheet"><header><h2>新建工程款申请</h2><span class="sub">编号 QK-'+String(nextNo).padStart(3,'0')+' · 参考产值 '+gate+'</span></header><div class="body">'+
+    '<form class="frm" data-form="pay">'+
+      '<input class="grow" name="title" id="pt" placeholder="期次与节点，例如 第3期进度款（吊顶完成）" required>'+
+      '<label class="sub" for="pb">本期申报产值</label><input name="base" id="pb" type="number" step="any" min="0" placeholder="元" style="width:8rem" required>'+
+      '<label class="sub" for="pr">支付比例</label><input name="ratio" id="pr" type="number" step="0.1" min="0" max="100" value="80" style="width:5rem" required><span class="sub">%</span>'+
+      '<button class="btn pri" type="submit">建草稿 QK-'+String(nextNo).padStart(3,'0')+'</button></form>'+
+    '<div class="sub" style="margin-top:6px">申报产值可填本期完成的合同产值；有已签签证时，可在草稿里按签证金额加一行计入。支付比例按合同约定填写，例如 80%。</div>'+
+  '</div></section>'+
+  (ps.length?ps.map(function(x){
+    var dr=x.status==='草拟', ded=payDed(x), gross=payGross(x), net=payNet(x), tone=PAYST[x.status]||'';
+    var vlines=S.visas.filter(function(v){return v.pid===S.cur&&v.status==='已签'});
+    return '<section class="sheet"><header><h2>'+esc(x.code)+' · '+esc(x.title)+'</h2><div>'+chip(x.status,tone)+' <span class="mono">'+money(net)+'</span></div></header><div class="body">'+
+      '<div class="sub mono">申请日期 '+esc(x.date)+' · 申报产值 '+money(x.base)+' · 支付比例 '+p1(x.ratio==null?0.8:x.ratio)+'</div>'+
+      (x.note?'<div class="sub" style="margin-top:4px">'+esc(x.note)+'</div>':'')+
+      '<h3 style="margin-top:12px">金额计算</h3>'+
+      '<div class="tw"><table style="min-width:460px"><thead><tr><th>项目</th><th>计算方式</th><th class="r">金额</th></tr></thead><tbody>'+
+        '<tr><td>本期申报产值</td><td class="sub">本期完成的合同产值</td><td class="r mono">'+(dr?'<input class="qty mono" type="number" step="any" min="0" value="'+x.base+'" data-paybase="'+x.id+'" aria-label="申报产值">':num(x.base))+'</td></tr>'+
+        '<tr><td>支付比例</td><td class="sub">按合同约定</td><td class="r mono">'+(dr?'<input class="pc mono" type="number" step="0.1" min="0" max="100" value="'+((x.ratio==null?0.8:x.ratio)*100).toFixed(1)+'" data-payratio="'+x.id+'" aria-label="支付比例（%）">':p1(x.ratio==null?0.8:x.ratio))+'</td></tr>'+
+        '<tr><td>应付毛额</td><td class="sub">'+num(x.base)+' × '+p1(x.ratio==null?0.8:x.ratio)+'</td><td class="r mono">'+num(gross)+'</td></tr>'+
+        ((x.deducts||[]).map(function(d,k){
+          return '<tr><td>'+esc(d.name)+'</td><td class="sub">扣款</td><td class="r mono">-'+(dr?'<input class="qty mono" type="number" step="any" min="0" value="'+d.amt+'" data-payded="'+x.id+'" data-k="'+k+'" aria-label="扣款 '+esc(d.name)+'">':num(d.amt))+(dr?' <button class="btn sm" style="padding:0 4px;border:0" data-act="rmpded" data-id="'+x.id+'" data-k="'+k+'" aria-label="移除扣款">×</button>':'')+'</td></tr>';
+        }).join(''))+
+        '<tr class="tot"><td>本次申请金额</td><td class="sub">应付毛额 − 扣款 '+num(ded)+'</td><td class="r mono">'+num(net)+'</td></tr>'+
+      '</tbody></table></div>'+
+      (dr?'<form class="frm" data-form="pded" data-id="'+x.id+'" style="margin-top:8px"><input name="name" placeholder="扣款名称，如 预付款扣回 / 质保金 / 水电费" style="width:16rem" required><input name="amt" type="number" step="any" min="0" placeholder="金额" style="width:7rem" required><button class="btn" type="submit">加一条扣款</button></form>'+
+        (vlines.length?'<div class="frm" style="margin-top:6px"><span class="sub">已签签证计入产值：</span>'+vlines.map(function(v){return '<button class="btn sm" data-act="payvisa" data-id="'+x.id+'" data-v="'+v.id+'">+ '+esc(v.code)+' '+money(visaAmount(v))+'</button>'}).join('')+'</div>':''):'')+
+      '<h3 style="margin-top:14px">资料</h3>'+
+      ((x.files||[]).length?'<div style="display:flex;flex-wrap:wrap;gap:6px">'+x.files.map(function(f_,k){return '<span class="chip">'+esc(f_.kind)+' · '+esc(f_.name)+(dr?' <button class="btn sm" style="padding:0 4px;border:0" data-act="rmpfile" data-id="'+x.id+'" data-k="'+k+'" aria-label="移除 '+esc(f_.name)+'">×</button>':'')+'</span>'}).join('')+'</div>':'<div class="sub">还没有资料。</div>')+
+      (dr?'<div class="frm" style="margin-top:8px"><label class="sub" for="pvk-'+x.id+'">资料类型</label><select id="pvk-'+x.id+'"><option>自动识别</option><option>请款单</option><option>工程量单</option><option>发票</option><option>审批单</option></select><input type="file" multiple id="pvf-'+x.id+'" data-pfile="'+x.id+'" aria-label="选择资料文件"></div><div class="sub" style="margin-top:4px">只登记文件名和类型，文件留在你的电脑里。</div>':'')+
+      '<div class="frm" style="margin-top:12px">'+
+        (dr?'<button class="btn pri" data-act="pnext" data-id="'+x.id+'">提交申请</button>':'')+
+        (x.status==='已提交'?'<button class="btn pri" data-act="pnext" data-id="'+x.id+'">录入已审核</button><button class="btn" data-act="pback" data-id="'+x.id+'">退回草拟</button>':'')+
+        (x.status==='已审核'?'<button class="btn pri" data-act="pnext" data-id="'+x.id+'">录入已付款</button><button class="btn" data-act="pback" data-id="'+x.id+'">退回已提交</button>':'')+
+        (x.status==='已付款'?'<button class="btn" data-act="pback" data-id="'+x.id+'">撤回付款</button>':'')+
+      '</div></div></section>';
+  }).join(''):'<section class="sheet"><div class="body"><p class="empty">当前项目还没有工程款申请单。</p></div></section>');
+}
+
 function pctIn(k,v,label){return '<label>'+label+'<input class="pc mono" type="number" step="0.1" min="0" value="'+(v*100).toFixed(1)+'" data-rate="'+k+'" aria-label="'+label+'（%）"></label>'}
 function vBid(){
   var bs=S.bids.slice().sort(function(a,b){return a.deadline<b.deadline?-1:1});
@@ -847,7 +909,7 @@ function vFiles(){
   (((m.warnings||[]).length)?'<section class="sheet"><header><h2>扫描提示</h2></header><div class="body" style="display:grid;gap:6px">'+m.warnings.map(function(w){return '<div class="note soft">'+esc(w)+'</div>'}).join('')+'</div></section>':'');
 }
 
-var VIEWS={today:vToday,projects:vProjects,drawings:vDrawings,pricing:vPricing,inquiry:vInquiry,visa:vVisa,bid:vBid,review:vReview,files:vFiles};
+var VIEWS={today:vToday,projects:vProjects,drawings:vDrawings,pricing:vPricing,inquiry:vInquiry,visa:vVisa,payment:vPayment,bid:vBid,review:vReview,files:vFiles};
 function badges(){
   var it=items(), p=proj();
   return {
@@ -855,6 +917,7 @@ function badges(){
     inquiry:S.mats.filter(function(m){return m.pid===S.cur&&!m.quotes.length}).length,
     drawings:drawIssues().length+needMissing(p).length,
     visa:S.visas.filter(function(v){return v.pid===S.cur&&v.status!=='已签'}).length,
+    payment:S.payments.filter(function(x){return x.pid===S.cur&&x.status!=='已付款'}).length,
     bid:S.bids.filter(function(b){return bidLeft(b)&&dl(b.deadline)<=3}).length,
     review:devList().filter(flagged).length,
     files:S.manifests[S.cur]?manMissing(S.manifests[S.cur]).length:0
@@ -949,6 +1012,23 @@ document.addEventListener('click',function(e){
   else if(act==='vback'){v=S.visas.filter(function(x){return x.id===id})[0];v.status='草拟';log('签证推进',v.code+' '+v.title+' · 退回草拟')}
   else if(act==='rmline'){v=S.visas.filter(function(x){return x.id===id})[0];v.lines.splice(+el.dataset.k,1);log('签证修改',v.code+' · 移除一行')}
   else if(act==='rmfile'){v=S.visas.filter(function(x){return x.id===id})[0];var fx=v.files.splice(+el.dataset.k,1)[0];log('签证资料',v.code+' · 移除 '+fx.name)}
+  else if(act==='pnext'){
+    var px=S.payments.filter(function(x){return x.id===id})[0];
+    if(px.status==='草拟'){px.status='已提交';log('工程款申请',px.code+' '+px.title+' · 提交，申请 '+money(payNet(px)))}
+    else if(px.status==='已提交'){px.status='已审核';log('工程款申请',px.code+' '+px.title+' · 审核通过，'+money(payNet(px)))}
+    else if(px.status==='已审核'){px.status='已付款';log('工程款申请',px.code+' '+px.title+' · 录入已付款，'+money(payNet(px)))}
+  }
+  else if(act==='pback'){
+    var pb=S.payments.filter(function(x){return x.id===id})[0];
+    pb.status={'已提交':'草拟','已审核':'已提交','已付款':'已审核'}[pb.status]||'草拟';
+    log('工程款申请',pb.code+' '+pb.title+' · 退回'+pb.status);
+  }
+  else if(act==='rmpded'){var pd=S.payments.filter(function(x){return x.id===id})[0];var dd=pd.deducts.splice(+el.dataset.k,1)[0];log('工程款申请',pd.code+' · 移除扣款 '+dd.name)}
+  else if(act==='rmpfile'){var pf=S.payments.filter(function(x){return x.id===id})[0];var ff=pf.files.splice(+el.dataset.k,1)[0];log('工程款资料',pf.code+' · 移除 '+ff.name)}
+  else if(act==='payvisa'){
+    var pv=S.payments.filter(function(x){return x.id===id})[0], vv=S.visas.filter(function(x){return x.id===el.dataset.v})[0];
+    var va=visaAmount(vv);if(va>0){pv.base=(Number(pv.base)||0)+va;log('工程款申请',pv.code+' · 计入 '+vv.code+' 已签签证 '+money(va))}
+  }
   else if(act==='bstep'){var b=S.bids.filter(function(x){return x.id===id})[0],s=b.steps[+el.dataset.k];s.d=!s.d;log('投标节点',b.name+' · '+s.n+(s.d?' 完成':' 重开'))}
   else if(act==='bidgo'){var bb=S.bids.filter(function(x){return x.id===id})[0];if(!bb.pid)return;S.cur=bb.pid;scrollTo_='quote'}
   else if(act==='lockq'){
@@ -1026,6 +1106,28 @@ document.addEventListener('change',function(e){
     log('签证资料',v.code+' · 登记 '+(el.files.length)+' 个文件');
     el.value='';save();render();return;
   }
+  if(el.dataset.pfile){
+    var px=S.payments.filter(function(x){return x.id===el.dataset.pfile})[0];
+    var pkind=document.getElementById('pvk-'+px.id).value;
+    Array.prototype.slice.call(el.files||[]).forEach(function(f){
+      var ext=f.name.split('.').pop().toLowerCase(),k=pkind;
+      if(k==='自动识别')k=['pdf','doc','docx'].indexOf(ext)>-1?'请款单':['xls','xlsx'].indexOf(ext)>-1?'工程量单':'发票';
+      px.files.push({name:f.name,kind:k});
+    });
+    log('工程款资料',px.code+' · 登记 '+(el.files.length)+' 个文件');
+    el.value='';save();render();return;
+  }
+  if(el.dataset.paybase||el.dataset.payratio||el.dataset.payded){
+    var px3=S.payments.filter(function(x){return x.id===(el.dataset.paybase||el.dataset.payratio||el.dataset.payded)})[0];
+    if(px3&&px3.status==='草拟'){
+      var pv=parseFloat(el.value);if(!(pv>=0)){render();return}
+      if(el.dataset.paybase)px3.base=pv;
+      else if(el.dataset.payratio)px3.ratio=pv/100;
+      else px3.deducts[+el.dataset.k].amt=pv;
+      save();render();
+    }
+    return;
+  }
   if(el.dataset.stage){p=projOf(el.dataset.stage);p.stage=+el.value;log('阶段推进',p.name+' · 进入'+STAGES[p.stage]);save();render()}
   else if(el.dataset.area){p=projOf(el.dataset.area);p.area=parseFloat(el.value)||0;log('项目信息',p.name+' · 建筑面积 '+num(p.area)+' m²');save();render()}
   else if(el.dataset.qty){i=item(el.dataset.qty);var q=parseFloat(el.value);if(!(q>=0)){render();return}
@@ -1056,6 +1158,16 @@ document.addEventListener('submit',function(e){
   else if(k==='line'){var v=S.visas.filter(function(x){return x.id===id})[0];var qv=calc(g('expr'));
     if(qv==null){flash='算式「'+g('expr')+'」算不出结果，只能用数字和 + - × ÷ ( )。';render();return}
     v.lines.push({item:g('item'),qty:qv,expr:g('expr')});log('签证修改',v.code+' · '+item(g('item')).name+' · '+g('expr')+' = '+num(qv))}
+  else if(k==='pay'){
+    var pno=S.payments.filter(function(x){return x.pid===S.cur}).reduce(function(a,x){return Math.max(a,x.no)},0)+1;
+    var ratio=parseFloat(g('ratio'));if(!(ratio>=0&&ratio<=100))ratio=80;
+    var np={id:uid('pay'),pid:S.cur,no:pno,code:'QK-'+String(pno).padStart(3,'0'),title:g('title'),date:TODAY,status:'草拟',base:parseFloat(g('base'))||0,ratio:ratio/100,deducts:[],files:[],note:''};
+    S.payments.push(np);log('工程款申请',np.code+' '+np.title+' · 建草稿，申报 '+money(np.base)+' × '+p1(np.ratio));
+  }
+  else if(k==='pded'){
+    var pd2=S.payments.filter(function(x){return x.id===id})[0], damt=parseFloat(g('amt'));
+    if(damt>0){pd2.deducts.push({name:g('name'),amt:damt});log('工程款申请',pd2.code+' · 加扣款 '+g('name')+' '+money(damt))}
+  }
   else if(k==='bid'){S.bids.push({id:uid('b'),pid:g('pid')||null,name:g('name'),deadline:g('deadline'),steps:['清单复核','组价','材料询价','报价复核','盖章装订','递交'].map(function(n){return {n:n,d:false}})});log('新增投标',g('name')+' · 截止 '+g('deadline'))}
   save();render();
 });

@@ -231,9 +231,9 @@ details.add .frm{margin-top:10px}
 'use strict';
 var KEY='zj-workbench-v2';
 var STAGES=['踏勘','清单','套价','投标','施工','签证','结算'];
-var TABS=[['today','今日任务'],['projects','项目概况'],['drawings','图纸与算量'],['pricing','成本分析'],['inquiry','询价与材料'],['visa','签证与变更'],['payment','工程款申请'],['bid','投标与报价'],['review','每周复盘'],['files','项目文件']];
+var TABS=[['today','今日任务'],['projects','项目概况'],['bid','投标报价'],['contract','合同信息'],['drawings','图纸与算量'],['pricing','成本分析'],['inquiry','材料与询价'],['visa','签证与变更'],['payment','工程款申请'],['review','每周复盘'],['files','项目文件']];
 var THRESH=0.08;
-var MOD={today:['记','blue'],projects:['项','blue'],drawings:['图','blue'],pricing:['算','blue'],inquiry:['价','blue'],visa:['签','blue'],payment:['款','blue'],bid:['投','blue'],review:['周','blue'],files:['文','blue']};
+var MOD={today:['记','blue'],projects:['项','blue'],bid:['投','blue'],contract:['合','blue'],drawings:['图','blue'],pricing:['算','blue'],inquiry:['价','blue'],visa:['签','blue'],payment:['款','blue'],review:['周','blue'],files:['文','blue']};
 var CATS=['电气','门窗','灯具','防水材料','墙地面材料','木作板材','油漆涂料','五金','其他'];
 var DEXT=['dwg','dxf','pdf','ifc','rvt','skp','png','jpg','jpeg'];
 function pad(n){return String(n).padStart(2,'0')}
@@ -304,6 +304,9 @@ function seed(){
       {id:'pay1',pid:'p1',no:1,code:'QK-001',title:'第1期进度款（主体封顶）',date:addDays(-18),status:'已付款',base:420000,ratio:0.8,deducts:[{name:'预付款扣回',amt:60000},{name:'质保金',amt:12600}],files:[{name:'工程款支付报审表-QK-001.pdf',kind:'请款单'}],note:'按合同节点，主体封顶后申报'},
       {id:'pay2',pid:'p1',no:2,code:'QK-002',title:'第2期进度款（面层完成）',date:addDays(-2),status:'已提交',base:260000,ratio:0.8,deducts:[{name:'预付款扣回',amt:40000}],files:[{name:'工程量确认单-QK-002.pdf',kind:'工程量单'}],note:''}
     ],
+    contracts:[
+      {id:'ct1',pid:'p1',name:'白云新城住宅项目装修工程施工合同',code:'HT-2026-0118',partyA:'白云城市建设开发有限公司',partyB:'华建装饰工程有限公司',type:'固定单价合同',amount:8600000,signDate:addDays(-45),startDate:addDays(-38),endDate:addDays(142),prepay:0.1,progress:0.8,retention:0.03,warranty:'2 年',payNote:'按月申报进度款，月度支付至已完工程量的 80%，竣工验收后付至 97%，余 3% 作质保金',note:'',files:[{name:'施工合同正本-HT-2026-0118.pdf',kind:'合同正本'},{name:'中标通知书.pdf',kind:'中标通知书'}]}
+    ],
     manifests:{},
     tasks:[
       {id:'t1',text:'对照天花布置图 v3 核对清单差异',done:false},
@@ -323,7 +326,7 @@ function seed(){
 }
 function load(){
   try{var r=localStorage.getItem(KEY);if(r){var o=JSON.parse(r);if(o&&Array.isArray(o.items)&&o.projects&&o.cfg){
-    o.manifests=o.manifests||{};o.cfg.syncCode=o.cfg.syncCode||'';o._rev=o._rev||0;o.payments=o.payments||[];return o
+    o.manifests=o.manifests||{};o.cfg.syncCode=o.cfg.syncCode||'';o._rev=o._rev||0;o.payments=o.payments||[];o.contracts=o.contracts||[];return o
   }}}catch(e){}
   return seed();
 }
@@ -429,11 +432,20 @@ function payDed(p){return (p.deducts||[]).reduce(function(a,d){return a+(Number(
 function payGross(p){return (Number(p.base)||0)*(p.ratio==null?0.8:p.ratio)}
 function payNet(p){return Math.max(0,payGross(p)-payDed(p))}
 var PAYST={'草拟':'warn','已提交':'blue','已审核':'violet','已付款':'ok'};
+function ctStatus(c){
+  if(c.endDate&&dl(c.endDate)<0)return ['已到期','red'];
+  if(c.startDate&&dl(c.startDate)>0)return ['待开工','warn'];
+  if(c.startDate||c.endDate)return ['履约中','ok'];
+  return ['已签订','blue'];
+}
+function ctRetention(c){return (Number(c.amount)||0)*(c.retention==null?0.03:c.retention)}
+function ctList(){return S.contracts.filter(function(x){return x.pid===S.cur}).sort(function(a,b){return (b.signDate||'')<(a.signDate||'')?-1:1})}
+function ctProgress(){var c=ctList()[0];return c&&c.progress!=null?c.progress:0.8}
 function visaBlock(v){
   if(!v.lines.length)return '还没有签证行';
   for(var k=0;k<v.lines.length;k++){var i=item(v.lines[k].item);
     if(!i)return '有签证行对应的清单项已不存在';
-    if(i.price==null)return '「'+i.name+'」缺价，先去询价与材料补上';
+    if(i.price==null)return '「'+i.name+'」缺价，先去材料与询价补上';
     if(!i.confirmed)return '「'+i.name+'」单价还没在成本分析确认入账';}
   return '';
 }
@@ -480,6 +492,9 @@ function signals(){
   if(dis.length)out.push({s:70,tab:'drawings',hot:true,t:dis.length+' 张图纸版本晚于算量',sub:dis.map(function(d){return d.no}).join('、')+' 需要重新算量'});
   var vb=S.visas.filter(function(v){return v.pid===S.cur&&v.status==='草拟'&&visaBlock(v)}).length;
   if(vb)out.push({s:55,tab:'visa',hot:false,t:vb+' 份签证草稿卡在单价上',sub:'单价入账后才能提交签字'});
+  var cts=S.contracts.filter(function(c){return c.pid===S.cur&&c.endDate&&dl(c.endDate)>=0&&dl(c.endDate)<=30}).sort(function(a,b){return dl(a.endDate)-dl(b.endDate)});
+  if(cts.length){var ct=cts[0],cl=dl(ct.endDate);
+    out.push({s:62,tab:'contract',hot:cl<=7,t:ct.name+' '+(cl===0?'今天竣工':cl+' 天后竣工'),sub:'核对竣工资料与结算条件'});}
   var pp=S.payments.filter(function(x){return x.pid===S.cur&&x.status==='已提交'}).length;
   if(pp)out.push({s:58,tab:'payment',hot:false,t:pp+' 笔工程款申请待审核',sub:'已提交，等甲方审核或录入已付款'});
   if(pend)out.push({s:50,tab:'pricing',hot:false,t:pend+' 项单价等你确认入账',sub:'需要补依据的会标出来'});
@@ -724,7 +739,7 @@ function vPayment(){
     '<form class="frm" data-form="pay">'+
       '<input class="grow" name="title" id="pt" placeholder="期次与节点，例如 第3期进度款（吊顶完成）" required>'+
       '<label class="sub" for="pb">本期申报产值</label><input name="base" id="pb" type="number" step="any" min="0" placeholder="元" style="width:8rem" required>'+
-      '<label class="sub" for="pr">支付比例</label><input name="ratio" id="pr" type="number" step="0.1" min="0" max="100" value="80" style="width:5rem" required><span class="sub">%</span>'+
+      '<label class="sub" for="pr">支付比例</label><input name="ratio" id="pr" type="number" step="0.1" min="0" max="100" value="'+(ctProgress()*100).toFixed(1)+'" style="width:5rem" required><span class="sub">%</span>'+
       '<button class="btn pri" type="submit">建草稿 QK-'+String(nextNo).padStart(3,'0')+'</button></form>'+
     '<div class="sub" style="margin-top:6px">申报产值可填本期完成的合同产值；有已签签证时，可在草稿里按签证金额加一行计入。支付比例按合同约定填写，例如 80%。</div>'+
   '</div></section>'+
@@ -758,6 +773,58 @@ function vPayment(){
   }).join(''):'<section class="sheet"><div class="body"><p class="empty">当前项目还没有工程款申请单。</p></div></section>');
 }
 
+function vContract(){
+  var cs=ctList();
+  var total=cs.reduce(function(a,c){return a+(Number(c.amount)||0)},0);
+  var ret=cs.reduce(function(a,c){return a+ctRetention(c)},0);
+  var active=cs.filter(function(c){return ctStatus(c)[0]==='履约中'}).length;
+  return '<div class="strip">'+
+    '<div><div class="k">合同份数</div><div class="big">'+cs.length+'</div></div>'+
+    '<div><div class="k">合同总额</div><div class="big">'+money(total)+'</div></div>'+
+    '<div><div class="k">履约中</div><div class="big">'+active+'</div></div>'+
+    '<div><div class="k">质保金合计</div><div class="big">'+money(ret)+'</div></div></div>'+
+  (flash?'<div class="flash">'+esc(flash)+'</div>':'')+
+  '<section class="sheet"><header><h2>新建合同</h2><span class="sub">登记到「'+esc(proj().name)+'」</span></header><div class="body">'+
+    '<form class="frm" data-form="contract">'+
+      '<input class="grow" name="name" placeholder="合同名称，如 装修工程施工合同" required>'+
+      '<input name="code" placeholder="合同编号，如 HT-2026-0118" style="width:12rem" required>'+
+      '<select name="type" aria-label="合同类型"><option>固定单价合同</option><option>固定总价合同</option><option>可调价合同</option><option>成本加酬金合同</option></select>'+
+      '<label class="sub" for="ca">金额</label><input id="ca" name="amount" type="number" step="any" min="0" placeholder="元" style="width:9rem" required>'+
+      '<label class="sub" for="cpa">甲方</label><input id="cpa" name="partyA" placeholder="建设单位" style="width:12rem">'+
+      '<label class="sub" for="cpb">乙方</label><input id="cpb" name="partyB" placeholder="施工单位" style="width:12rem">'+
+      '<label class="sub" for="csd">签订</label><input id="csd" name="signDate" type="date" value="'+TODAY+'">'+
+      '<label class="sub" for="cst">开工</label><input id="cst" name="startDate" type="date">'+
+      '<label class="sub" for="ced">竣工</label><input id="ced" name="endDate" type="date">'+
+      '<label class="sub" for="cpre">预付款</label><input id="cpre" name="prepay" type="number" step="0.1" min="0" max="100" value="10" style="width:5rem"><span class="sub">%</span>'+
+      '<label class="sub" for="cprg">进度款</label><input id="cprg" name="progress" type="number" step="0.1" min="0" max="100" value="80" style="width:5rem"><span class="sub">%</span>'+
+      '<label class="sub" for="cret">质保金</label><input id="cret" name="retention" type="number" step="0.1" min="0" max="100" value="3" style="width:5rem"><span class="sub">%</span>'+
+      '<label class="sub" for="cwr">质保期</label><input id="cwr" name="warranty" placeholder="如 2 年" style="width:6rem">'+
+      '<input class="grow" name="payNote" placeholder="付款条款，如 按月支付至已完工程量 80%" style="flex-basis:20rem">'+
+      '<button class="btn pri" type="submit">登记合同</button></form>'+
+    '<div class="sub" style="margin-top:6px">比例填百分数，登记后可在合同卡片里直接改；工程款申请里的支付比例默认参考合同进度款比例。</div>'+
+  '</div></section>'+
+  (cs.length?cs.map(function(c){
+    var st=ctStatus(c), left=c.endDate?dl(c.endDate):null;
+    var due=left!=null?(left<0?'<span class="chip red">已逾期 '+(-left)+' 天</span>':left===0?'<span class="chip warn">今天竣工</span>':left<=30?'<span class="chip warn">距竣工 '+left+' 天</span>':'<span class="sub mono">距竣工 '+left+' 天</span>'):'';
+    return '<section class="sheet"><header><h2>'+esc(c.name)+'</h2><div>'+chip(st[0],st[1])+' <span class="mono">'+esc(c.code)+'</span></div></header><div class="body">'+
+      '<div class="sub">'+esc(c.type||'—')+' · '+esc(c.partyA||'甲方未填')+' → '+esc(c.partyB||'乙方未填')+' · 签订 '+esc(c.signDate||'—')+'</div>'+
+      '<h3 style="margin-top:12px">金额与付款条款</h3>'+
+      '<div class="tw"><table style="min-width:440px"><thead><tr><th>项目</th><th>说明</th><th class="r">金额 / 比例</th></tr></thead><tbody>'+
+        '<tr><td>合同金额</td><td class="sub">'+esc(c.type||'—')+'</td><td class="r mono">'+money(c.amount)+'</td></tr>'+
+        '<tr><td>预付款比例</td><td class="sub">合同签订后支付</td><td class="r mono"><input class="pc mono" type="number" step="0.1" min="0" max="100" value="'+((c.prepay==null?0.1:c.prepay)*100).toFixed(1)+'" data-cterm="'+c.id+'" data-k="prepay" aria-label="预付款比例（%）"> % · '+money((Number(c.amount)||0)*(c.prepay==null?0.1:c.prepay))+'</td></tr>'+
+        '<tr><td>进度款比例</td><td class="sub">工程款申请参考</td><td class="r mono"><input class="pc mono" type="number" step="0.1" min="0" max="100" value="'+((c.progress==null?0.8:c.progress)*100).toFixed(1)+'" data-cterm="'+c.id+'" data-k="progress" aria-label="进度款比例（%）"> %</td></tr>'+
+        '<tr><td>质保金比例</td><td class="sub">质保期 '+esc(c.warranty||'—')+'</td><td class="r mono"><input class="pc mono" type="number" step="0.1" min="0" max="100" value="'+((c.retention==null?0.03:c.retention)*100).toFixed(1)+'" data-cterm="'+c.id+'" data-k="retention" aria-label="质保金比例（%）"> % · '+money(ctRetention(c))+'</td></tr>'+
+      '</tbody></table></div>'+
+      (c.payNote?'<div class="note soft" style="margin-top:8px">'+esc(c.payNote)+'</div>':'')+
+      '<div class="sub mono" style="margin-top:8px">工期：'+(c.startDate||'未填')+' → '+(c.endDate||'未填')+' '+(due||'')+'</div>'+
+      '<h3 style="margin-top:14px">合同资料</h3>'+
+      ((c.files||[]).length?'<div style="display:flex;flex-wrap:wrap;gap:6px">'+c.files.map(function(f,k){return '<span class="chip">'+esc(f.kind)+' · '+esc(f.name)+' <button class="btn sm" style="padding:0 4px;border:0" data-act="rmcfile" data-id="'+c.id+'" data-k="'+k+'" aria-label="移除 '+esc(f.name)+'">×</button></span>'}).join('')+'</div>':'<div class="sub">还没有资料。</div>')+
+      '<div class="frm" style="margin-top:8px"><label class="sub" for="cfk-'+c.id+'">资料类型</label><select id="cfk-'+c.id+'"><option>自动识别</option><option>合同正本</option><option>中标通知书</option><option>补充协议</option><option>其他</option></select><input type="file" multiple id="cff-'+c.id+'" data-cfile="'+c.id+'" aria-label="选择合同资料"></div>'+
+      '<div class="sub" style="margin-top:4px">只登记文件名和类型，文件留在你的电脑里。</div>'+
+      '<label class="sub" for="cn-'+c.id+'" style="display:block;margin-top:12px">备注</label><textarea id="cn-'+c.id+'" data-ctnote="'+c.id+'" rows="2" style="width:100%;margin-top:4px;min-height:56px" placeholder="补充约定、联系人、争议事项等">'+esc(c.note||'')+'</textarea>'+
+    '</div></section>';
+  }).join(''):'<section class="sheet"><div class="body"><p class="empty">当前项目还没有登记合同。</p></div></section>');
+}
 function pctIn(k,v,label){return '<label>'+label+'<input class="pc mono" type="number" step="0.1" min="0" value="'+(v*100).toFixed(1)+'" data-rate="'+k+'" aria-label="'+label+'（%）"></label>'}
 function vBid(){
   var bs=S.bids.slice().sort(function(a,b){return a.deadline<b.deadline?-1:1});
@@ -909,7 +976,7 @@ function vFiles(){
   (((m.warnings||[]).length)?'<section class="sheet"><header><h2>扫描提示</h2></header><div class="body" style="display:grid;gap:6px">'+m.warnings.map(function(w){return '<div class="note soft">'+esc(w)+'</div>'}).join('')+'</div></section>':'');
 }
 
-var VIEWS={today:vToday,projects:vProjects,drawings:vDrawings,pricing:vPricing,inquiry:vInquiry,visa:vVisa,payment:vPayment,bid:vBid,review:vReview,files:vFiles};
+var VIEWS={today:vToday,projects:vProjects,bid:vBid,contract:vContract,drawings:vDrawings,pricing:vPricing,inquiry:vInquiry,visa:vVisa,payment:vPayment,review:vReview,files:vFiles};
 function badges(){
   var it=items(), p=proj();
   return {
@@ -917,6 +984,7 @@ function badges(){
     inquiry:S.mats.filter(function(m){return m.pid===S.cur&&!m.quotes.length}).length,
     drawings:drawIssues().length+needMissing(p).length,
     visa:S.visas.filter(function(v){return v.pid===S.cur&&v.status!=='已签'}).length,
+    contract:S.contracts.filter(function(c){return c.pid===S.cur&&(!(c.files||[]).length||(c.endDate&&dl(c.endDate)<=30))}).length,
     payment:S.payments.filter(function(x){return x.pid===S.cur&&x.status!=='已付款'}).length,
     bid:S.bids.filter(function(b){return bidLeft(b)&&dl(b.deadline)<=3}).length,
     review:devList().filter(flagged).length,
@@ -1025,6 +1093,7 @@ document.addEventListener('click',function(e){
   }
   else if(act==='rmpded'){var pd=S.payments.filter(function(x){return x.id===id})[0];var dd=pd.deducts.splice(+el.dataset.k,1)[0];log('工程款申请',pd.code+' · 移除扣款 '+dd.name)}
   else if(act==='rmpfile'){var pf=S.payments.filter(function(x){return x.id===id})[0];var ff=pf.files.splice(+el.dataset.k,1)[0];log('工程款资料',pf.code+' · 移除 '+ff.name)}
+  else if(act==='rmcfile'){var cf=S.contracts.filter(function(x){return x.id===id})[0];var cfm=cf.files.splice(+el.dataset.k,1)[0];log('合同资料',cf.code+' · 移除 '+cfm.name)}
   else if(act==='payvisa'){
     var pv=S.payments.filter(function(x){return x.id===id})[0], vv=S.visas.filter(function(x){return x.id===el.dataset.v})[0];
     var va=visaAmount(vv);if(va>0){pv.base=(Number(pv.base)||0)+va;log('工程款申请',pv.code+' · 计入 '+vv.code+' 已签签证 '+money(va))}
@@ -1064,7 +1133,8 @@ document.addEventListener('input',function(e){
     d[el.dataset.draft]=el.value;
     var ok=parseFloat(d.price)>0&&(i.src==='合同'||String(d.basis).trim());
     var bt=document.getElementById('cf-'+id);if(bt)bt.disabled=!ok;
-  }else if(el.dataset.note){S.notes[el.dataset.note]=el.value;save()}
+  }else if(el.dataset.ctnote){var cn=S.contracts.filter(function(x){return x.id===el.dataset.ctnote})[0];if(cn)cn.note=el.value;save()}
+  else if(el.dataset.note){S.notes[el.dataset.note]=el.value;save()}
   else if(el.dataset.cfg){
     var ck=el.dataset.cfg;S.cfg[ck]=el.value.trim();
     if(ck==='syncCode')save({localOnly:true});else save();
@@ -1117,6 +1187,25 @@ document.addEventListener('change',function(e){
     log('工程款资料',px.code+' · 登记 '+(el.files.length)+' 个文件');
     el.value='';save();render();return;
   }
+  if(el.dataset.cfile){
+    var ct=S.contracts.filter(function(x){return x.id===el.dataset.cfile})[0];
+    var ctk=document.getElementById('cfk-'+ct.id).value;
+    Array.prototype.slice.call(el.files||[]).forEach(function(f){
+      var ext=f.name.split('.').pop().toLowerCase(),k=ctk;
+      if(k==='自动识别')k=['pdf','doc','docx'].indexOf(ext)>-1?'合同正本':['xls','xlsx'].indexOf(ext)>-1?'报价附件':'其他';
+      ct.files.push({name:f.name,kind:k});
+    });
+    log('合同资料',ct.code+' · 登记 '+(el.files.length)+' 个文件');
+    el.value='';save();render();return;
+  }
+  if(el.dataset.cterm){
+    var ct2=S.contracts.filter(function(x){return x.id===el.dataset.cterm})[0];
+    if(ct2){var tv=parseFloat(el.value);if(!(tv>=0&&tv<=100)){render();return}
+      var ck=el.dataset.k;ct2[ck]=tv/100;
+      log('合同付款条款',ct2.code+' · '+{prepay:'预付款比例',progress:'进度款比例',retention:'质保金比例'}[ck]+' → '+tv.toFixed(1)+'%');
+    }
+    save();render();return;
+  }
   if(el.dataset.paybase||el.dataset.payratio||el.dataset.payded){
     var px3=S.payments.filter(function(x){return x.id===(el.dataset.paybase||el.dataset.payratio||el.dataset.payded)})[0];
     if(px3&&px3.status==='草拟'){
@@ -1167,6 +1256,12 @@ document.addEventListener('submit',function(e){
   else if(k==='pded'){
     var pd2=S.payments.filter(function(x){return x.id===id})[0], damt=parseFloat(g('amt'));
     if(damt>0){pd2.deducts.push({name:g('name'),amt:damt});log('工程款申请',pd2.code+' · 加扣款 '+g('name')+' '+money(damt))}
+  }
+  else if(k==='contract'){
+    var pctv=function(n,d){var v=parseFloat(g(n));return isNaN(v)?d:Math.max(0,Math.min(100,v))/100};
+    var nc={id:uid('ct'),pid:S.cur,name:g('name'),code:g('code'),partyA:g('partyA'),partyB:g('partyB'),type:g('type'),amount:parseFloat(g('amount'))||0,signDate:g('signDate'),startDate:g('startDate'),endDate:g('endDate'),prepay:pctv('prepay',0.1),progress:pctv('progress',0.8),retention:pctv('retention',0.03),warranty:g('warranty'),payNote:g('payNote'),note:'',files:[]};
+    S.contracts.push(nc);log('登记合同',nc.code+' '+nc.name+' · 金额 '+money(nc.amount));
+    flash='已登记合同 '+nc.code+'。';
   }
   else if(k==='bid'){S.bids.push({id:uid('b'),pid:g('pid')||null,name:g('name'),deadline:g('deadline'),steps:['清单复核','组价','材料询价','报价复核','盖章装订','递交'].map(function(n){return {n:n,d:false}})});log('新增投标',g('name')+' · 截止 '+g('deadline'))}
   save();render();

@@ -42,9 +42,14 @@
         {"name": "现场照片", "keywords": [], "ext": [".jpg", ".jpeg", ".png", ".heic"]},
         {"name": "计量表", "keywords": ["计量", "算量"], "ext": [".xlsx", ".xls", ".xlsm", ".csv"]}
       ]
+    },
+    {
+      "key": "contract", "label": "合同", "dir": "06合同", "aliases": ["合同"],
+      "required": []
     }
   ],
   "classify": [
+    {"to": "06合同", "keywords": ["合同", "HT-"]},
     {"to": "05变更签证", "keywords": ["签证", "变更", "QZ-"]},
     {"to": "04材料价格", "keywords": ["询价", "材料价"]},
     {"to": "03报价", "keywords": ["报价", "投标"]},
@@ -52,5 +57,89 @@
     {"to": "01图纸", "ext": [".dwg", ".dxf", ".ifc", ".rvt"]}
   ],
   "naming_pattern": "^(?P<seq>\\d{2})-(?P<code>[A-Z]+-\\d{3})-(?P<title>.+)-(?P<date>\\d{8})$",
-  "naming_note": "序号+编号+简要内容+日期，例如 03-QZ-003-阳台防水增补-20261219。只对变更签证目录里的文件做命名提示。"
+  "naming_note": "序号+编号+简要内容+日期，例如 03-QZ-003-阳台防水增补-20261219。只对变更签证目录里的文件做命名提示。",
+  "project_codes": {
+    "白云新城住宅项目": "BYXC",
+    "测试项目-白云新城": "BYXC",
+    "天河办公室改造（示例）": "THBG"
+  },
+  "extract": {
+    "version": "0.1.0",
+    "types": [
+      {
+        "doc_type": "合同", "category": "contract",
+        "dirs": ["06合同", "合同"],
+        "ext": [".docx", ".doc", ".pdf"],
+        "fields": [
+          {"key": "contract_price", "label": "合同价", "unit": "元", "confidence": 0.9,
+           "keywords": ["合同价款", "合同总价", "合同金额", "签约合同价", "合同价"],
+           "pattern": "([0-9][0-9,]*(?:\\.\\d+)?(?:\\s*万元|\\s*元)?|[零壹贰叁肆伍陆柒捌玖拾佰仟万亿元整]{2,})"},
+          {"key": "duration_days", "label": "工期", "unit": "天", "confidence": 0.8,
+           "keywords": ["工期", "日历天"],
+           "pattern": "([0-9]+)\\s*(?:日历天|天)"},
+          {"key": "sign_date", "label": "签订日期", "unit": "", "confidence": 0.85,
+           "keywords": ["签订日期", "签署日期", "订立日期"],
+           "pattern": "(20\\d{2}[-年/]\\d{1,2}[-月/]\\d{1,2}日?)"},
+          {"key": "pay_method", "label": "付款方式", "unit": "", "confidence": 0.7,
+           "keywords": ["付款方式", "付款节点", "支付比例"],
+           "pattern": "([^。；\\n]{4,80})"}
+        ]
+      },
+      {
+        "doc_type": "报价单", "category": "quote",
+        "dirs": ["03报价", "报价", "投标"],
+        "ext": [".xlsx", ".xls", ".xlsm", ".csv", ".pdf", ".docx"],
+        "fields": [
+          {"key": "quote_total", "label": "报价总价", "unit": "元", "confidence": 0.85,
+           "keywords": ["含税总价", "总报价", "合计", "总价"], "row_amount": true},
+          {"key": "version", "label": "版本", "unit": "", "confidence": 0.7,
+           "from_name": "[vV](\\d+)"},
+          {"key": "date", "label": "日期", "unit": "", "confidence": 0.8,
+           "from_name": "(20\\d{6})"}
+        ]
+      },
+      {
+        "doc_type": "签证单", "category": "visa",
+        "dirs": ["05变更签证", "签证", "变更"],
+        "ext": [".pdf", ".docx", ".doc", ".xlsx", ".xls", ".csv", ".jpg", ".jpeg", ".png"],
+        "fields": [
+          {"key": "visa_code", "label": "签证编号", "unit": "", "confidence": 0.95,
+           "from_name": "(QZ-\\d{3})"},
+          {"key": "visa_title", "label": "事由", "unit": "", "confidence": 0.8,
+           "from_name": "QZ-\\d{3}-(.+?)(?:-\\d{8})?$"},
+          {"key": "visa_amount", "label": "签证金额", "unit": "元", "confidence": 0.8,
+           "keywords": ["签证金额", "合计金额", "金额", "合计"], "row_amount": true}
+        ]
+      },
+      {
+        "doc_type": "工程量清单", "category": "cost",
+        "dirs": ["02成本分析", "成本", "套价"],
+        "ext": [".xlsx", ".xls", ".xlsm", ".csv"],
+        "fields": [
+          {"key": "total_amount", "label": "合价合计", "unit": "元", "confidence": 0.8,
+           "keywords": ["合计", "总价"], "row_amount": true}
+        ]
+      },
+      {
+        "doc_type": "图纸", "category": "drawings",
+        "dirs": ["01图纸", "图纸"],
+        "ext": [".dwg", ".dxf", ".pdf", ".ifc"],
+        "fields": [
+          {"key": "drawing_no", "label": "图号", "unit": "", "confidence": 0.9,
+           "from_name": "([\\u4e00-\\u9fa5A-Za-z]{1,4}-\\d{2})"},
+          {"key": "version", "label": "版本", "unit": "", "confidence": 0.8,
+           "from_name": "[vV](\\d+)"}
+        ]
+      },
+      {
+        "doc_type": "询价单", "category": "material",
+        "dirs": ["04材料价格", "材料价", "询价"],
+        "ext": [".xlsx", ".xls", ".pdf", ".docx", ".jpg", ".jpeg", ".png"],
+        "fields": [
+          {"key": "supplier", "label": "供应商", "unit": "", "confidence": 0.6,
+           "from_name": "询价单[-－](.+?)(?:-\\d{8})?"}
+        ]
+      }
+    ]
+  }
 }
